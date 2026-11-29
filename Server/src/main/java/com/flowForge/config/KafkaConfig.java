@@ -36,18 +36,19 @@ public class KafkaConfig {
     }
 
     @Bean
-    public ProducerFactory<String, EmailJob> producerFactory(){
+    public ProducerFactory<String, String> producerFactory(){
         Map<String, Object> configProps = new HashMap<>();
         configProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
         configProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         return new DefaultKafkaProducerFactory<>(
                 configProps,
                 new StringSerializer(),
-                new JacksonJsonSerializer<EmailJob>());
+                new StringSerializer()
+        );
     }
 
     @Bean
-    public KafkaTemplate<String, EmailJob> kafkaTemplate(){ // 2. Changed Object to EmailJob
+    public KafkaTemplate<String, String> kafkaTemplate(){ // 2. Changed Object to EmailJob
         return new KafkaTemplate<>(producerFactory());
     }
 
@@ -55,7 +56,7 @@ public class KafkaConfig {
 //    Consumer Config
 
     @Bean
-    public ConsumerFactory<String, EmailJob> consumerFactory() {
+    public ConsumerFactory<String, String> consumerFactory() {
         Map<String, Object> props = new HashMap<>();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
         props.put(ConsumerConfig.GROUP_ID_CONFIG, "email-job-group");
@@ -64,13 +65,13 @@ public class KafkaConfig {
         return new DefaultKafkaConsumerFactory<>(
                 props,
                 new StringDeserializer(),
-                new JacksonJsonDeserializer<>(EmailJob.class)
+                new StringDeserializer()
         );
     }
 
     @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, EmailJob> kafkaListenerContainerFactory() {
-        ConcurrentKafkaListenerContainerFactory<String, EmailJob> factory =
+    public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory() {
+        ConcurrentKafkaListenerContainerFactory<String, String> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory());
         return factory;

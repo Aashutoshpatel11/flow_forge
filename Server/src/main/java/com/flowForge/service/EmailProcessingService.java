@@ -1,6 +1,7 @@
 package com.flowForge.service;
 
 import com.flowForge.entity.model.EmailJob;
+import com.flowForge.entity.model.Job;
 import com.flowForge.enums.JobStatus;
 import com.flowForge.enums.Status;
 import com.flowForge.utils.EmailRenderer;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -46,10 +48,10 @@ public class EmailProcessingService {
             dltTopicSuffix = "-dlt"
     )
     @KafkaListener(topics = "process-email-job", groupId = "process-email-job-group")
-    public void consume(EmailJob job) throws InterruptedException {
-        log.info("Received email job: {}", job.getId());
+    public void consume(String uuid) throws InterruptedException {
+        log.info("Received email job: {}", uuid);
 
-        job = (EmailJob) jobService.getJobById(job.getId());
+        EmailJob job = (EmailJob) jobService.getJobById(UUID.fromString(uuid));
         if( job.getStatus().equals(JobStatus.FAILED)
                 || job.getStatus().equals(JobStatus.CANCELLED)
                 || job.getStatus().equals(JobStatus.SUCCEEDED) ){
@@ -87,21 +89,6 @@ public class EmailProcessingService {
             throw new RuntimeException(e);
         }
     }
-
-//    public void sendMail( EmailJob currentJob ) throws ResendException {
-//
-//        CreateEmailOptions params = CreateEmailOptions.builder()
-//                .from("onboarding@resend.dev")
-//                .to("resend.dev")
-//                .cc(currentJob.getCc())
-//                .bcc(currentJob.getBcc())
-//                .subject(currentJob.getSubject())
-//                .html(emailRenderer.renderWrapper(currentJob.getSubject(), currentJob.getBody()))
-//                .build();
-//
-//        resend.emails().send(params);
-//
-//    }
 
     public void sendMail( EmailJob currentJob ) throws MessagingException  {
 

@@ -11,8 +11,9 @@ import com.flowForge.repository.JobRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -24,7 +25,7 @@ public class JobService {
     private static final Logger log = LoggerFactory.getLogger(JobService.class);
     private final JobRepository jobRepository;
     private final AuthService authService;
-    private final KafkaTemplate<String, EmailJob> kafkaTemplate;
+    private final KafkaTemplate<String, String> kafkaTemplate;
 
     public CreateJobResponseDto createJob(Job abstractJob){
         CreateJobResponseDto resp = new CreateJobResponseDto();
@@ -39,7 +40,7 @@ public class JobService {
                 job.setUser(user);
                 savedJob = (EmailJob) jobRepository.save(job);
                 log.info("Posting Job to kafka with ID : " + savedJob.getId());
-                kafkaTemplate.send("process-email-job", savedJob.getId().toString(), savedJob);
+                kafkaTemplate.send("process-email-job", savedJob.getId().toString(), savedJob.getId().toString());
             } catch (Exception e) {
                 resp.getErrors().add(e.getMessage());
             }
@@ -70,6 +71,7 @@ public class JobService {
         }
     }
 
+    @Cacheable(value = "jobs", key="#uuid")
     public Job getJobById(UUID uuid){
         try {
             return jobRepository.getJobById(uuid);
@@ -78,7 +80,8 @@ public class JobService {
         }
     }
 
-    public Boolean cancelJob(UUID uuid){
+    @CachePut(value = "jobs", key="#uuid")
+    public void cancelJob(UUID uuid){
         try {
             Job job = getJobById(uuid);
 
@@ -96,7 +99,6 @@ public class JobService {
 
             job.setStatus(JobStatus.CANCELLED);
             jobRepository.save(job);
-            return true;
         } catch (RuntimeException e) {
             throw new RuntimeException("Error canceling job : " + e.getMessage());
         } catch (IllegalAccessException e) {

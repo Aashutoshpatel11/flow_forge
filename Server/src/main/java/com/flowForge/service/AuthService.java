@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -44,7 +45,7 @@ public class AuthService {
 
         newUser.setPassword(passwordEncoder.encode(userDto.getPassword()));
 
-        userRepository.save(newUser);
+        User savedUser = userRepository.save(newUser);
         return "User Registered Successfully";
     }
 
@@ -80,25 +81,22 @@ public class AuthService {
                 .body(response);
     }
 
-    public boolean logout(){
+    public void logout(){
         try {
             String currentUserEmail = authentication.getName();
 
             User user = this.findByEmail(currentUserEmail);
             user.setRefreshToken("");
             userRepository.save(user);
-            return true;
         } catch (Exception e) {
             log.error(e.getMessage());
-            return false;
         }
     }
 
     public User getCurrentUser() throws IllegalAccessException {
         try {
             String currentUserEmail = SecurityContextHolder.getContext().getAuthentication().getPrincipal().toString();
-            User user = this.findByEmail(currentUserEmail);
-            return user;
+            return this.findByEmail(currentUserEmail);
         }catch (Exception e){
             log.error(e.getMessage());
             throw new IllegalAccessException("Cant Identify the user");
@@ -110,7 +108,7 @@ public class AuthService {
     }
 
     public String getCurrentUserPrincipal(){
-        return authentication.getPrincipal().toString();
+        return SecurityContextHolder.getContext().getAuthentication().getPrincipal().toString();
     }
 
 }
