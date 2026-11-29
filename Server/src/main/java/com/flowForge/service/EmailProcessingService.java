@@ -40,7 +40,7 @@ public class EmailProcessingService {
     private final EmailRenderer emailRenderer;
 
     @RetryableTopic(
-            attempts = "3",
+            attempts = "1",
             backOff = @BackOff(
                     delay = 5000,
                     multiplier = 3.0,
