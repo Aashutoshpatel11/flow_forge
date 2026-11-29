@@ -16,6 +16,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,7 +31,7 @@ public class JobService {
     public CreateJobResponseDto createJob(Job abstractJob){
         CreateJobResponseDto resp = new CreateJobResponseDto();
 
-        EmailJob job = null;
+        EmailJob job;
         EmailJob savedJob = null;
 
         if( abstractJob instanceof EmailJob emailJob){
@@ -39,12 +40,22 @@ public class JobService {
                 User user = authService.getCurrentUser();
                 job.setUser(user);
                 savedJob = (EmailJob) jobRepository.save(job);
-                log.info("Posting Job to kafka with ID : " + savedJob.getId());
-                kafkaTemplate.send("process-email-job", savedJob.getId().toString(), savedJob.getId().toString());
+                log.info("Posting Job to kafka with ID : {}", savedJob.getId());
+                kafkaTemplate.send(
+                        "process-email-job",
+                        savedJob.getId().toString(),
+                        savedJob.getId().toString()
+                ).whenComplete((result, ex) -> {
+                    if( ex!=null ){
+                        jobRepository.deleteAllById(Collections.singleton(job.getId()));
+                        throw new FlowForgeException("Erorr Posting Job for processing : " + ex.getMessage());
+                    }
+                });
             } catch (Exception e) {
                 resp.getErrors().add(e.getMessage());
             }
         }else{
+            job = null;
             throw new RuntimeException("Invalid Job");
         }
 
