@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -51,10 +52,13 @@ public class EmailProcessingService {
     public void consume(String uuid) throws InterruptedException {
         log.info("Received email job: {}", uuid);
 
-        EmailJob job = (EmailJob) jobService.getJobById(UUID.fromString(uuid));
-        if( job.getStatus().equals(JobStatus.FAILED)
-                || job.getStatus().equals(JobStatus.CANCELLED)
-                || job.getStatus().equals(JobStatus.SUCCEEDED) ){
+        EmailJob fetchedJob = (EmailJob) jobService.getJobById(UUID.fromString(uuid));
+
+        if (!(fetchedJob instanceof EmailJob job) || job.getId() == null) {
+            return;
+        }
+
+        if (EnumSet.of(JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.SUCCEEDED).contains(job.getStatus())) {
             return;
         }
 
