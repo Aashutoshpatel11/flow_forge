@@ -69,8 +69,8 @@ public class KafkaConfig {
         props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, 1024 * 1024);
         props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, 5 * 1024 * 1024);
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 10);
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "latest");
 
-        // Use JacksonJsonDeserializer explicitly for type mapping safety
         return new DefaultKafkaConsumerFactory<>(
                 props,
                 new StringDeserializer(),
