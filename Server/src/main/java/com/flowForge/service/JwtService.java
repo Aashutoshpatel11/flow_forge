@@ -19,7 +19,7 @@ import java.util.Date;
 import java.util.Map;
 
 @Service
-@NoArgsConstructor
+@RequiredArgsConstructor
 @Getter
 public class JwtService {
 
