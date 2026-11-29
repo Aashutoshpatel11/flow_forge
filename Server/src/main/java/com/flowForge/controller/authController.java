@@ -37,6 +37,7 @@ public class authController {
                 .httpOnly(true)
                 .secure(true)
                 .path("/")
+                .sameSite("None")
                 .maxAge(0)
                 .build();
 

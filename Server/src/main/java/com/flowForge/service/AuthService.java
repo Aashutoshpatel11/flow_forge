@@ -71,6 +71,7 @@ public class AuthService {
                 .httpOnly(true)
                 .secure(true)
                 .path("/")
+                .sameSite("None")
                 .maxAge(60*60*24*4)
                 .build();
 
