@@ -14,11 +14,11 @@ public final class Consumer {
         props.setProperty("security.protocol", "SASL_SSL");
         // Note: When running in an IDE, you may need to specify
         // the full path to certificate files
-        // Example: props.setProperty("ssl.truststore.location", "D:\Programming\SPRING\flow_forge\Server\ca.pem");
+        // Example: props.setProperty("ssl.truststore.location", "/full/path/to/ca.pem");
         props.setProperty("ssl.truststore.location", "ca.pem");
         props.setProperty("ssl.truststore.type", "PEM");
         props.setProperty("sasl.mechanism", "SCRAM-SHA-256");
-        props.setProperty("sasl.jaas.config", "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"avnadmin\" password=\"AVNS_n84GhzjnyIlBPj05q6g\";");
+        props.setProperty("sasl.jaas.config", "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"flowforge-app\" password=\"<redacted>\";");
         props.setProperty("group.id", "process-email-job-consumer");
         props.setProperty("auto.offset.reset", "earliest");
         props.setProperty("key.deserializer", StringDeserializer.class.getName());
