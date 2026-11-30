@@ -40,7 +40,7 @@ public class EmailProcessingService {
     private final EmailRenderer emailRenderer;
 
     @RetryableTopic(
-            attempts = "1",
+            attempts = "3",
             backOff = @BackOff(
                     delay = 5000,
                     multiplier = 3.0,
@@ -54,6 +54,8 @@ public class EmailProcessingService {
 
         EmailJob fetchedJob = (EmailJob) jobService.getJobById(UUID.fromString(uuid));
 
+        log.info("fetched job: {}", fetchedJob.toString());
+
         if (!(fetchedJob instanceof EmailJob job) || job.getId() == null) {
             return;
         }
@@ -66,7 +68,7 @@ public class EmailProcessingService {
         job.setStatus(JobStatus.PROCESSING);
         job.setAttemptCount(job.getAttemptCount()+1);
         job = ( EmailJob ) jobService.updateJob(job);
-
+        log.info("Updated Job {}", job.toString());
         try{
             sendMail(job);
             job.setCompletedAt(LocalDateTime.now());
@@ -80,10 +82,12 @@ public class EmailProcessingService {
             job.setResult(Status.FAILURE);
 
             if (job.getAttemptCount() >= job.getMaxCount()) {
+                log.error("Max attempt reached {}: {}", job.getId(), e.getMessage());
                 job.setStatus(JobStatus.FAILED);
                 job.setErrorMessage("Max attempts reached: " + e.getMessage());
                 jobService.updateJob(job);
             } else {
+                log.error("job sent for Retrying  {}: {}", job.getId(), e.getMessage());
                 job.setStatus(JobStatus.RETRYING);
                 job.setErrorMessage(e.getMessage());
                 jobService.updateJob(job);
@@ -95,6 +99,8 @@ public class EmailProcessingService {
     }
 
     public void sendMail( EmailJob currentJob ) throws MessagingException  {
+
+        log.info("Mail sending started...");
 
         MimeMessage message = mailSender.createMimeMessage();
 
@@ -114,6 +120,6 @@ public class EmailProcessingService {
         helper.setText(emailRenderer.renderWrapper(currentJob.getSubject(), currentJob.getBody()), true);
 
         mailSender.send(message);
-
+        log.info("Mail sending End...");
     }
 }

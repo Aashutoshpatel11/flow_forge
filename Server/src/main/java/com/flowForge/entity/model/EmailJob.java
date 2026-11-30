@@ -38,4 +38,15 @@ public class EmailJob extends Job{
     private List<String> bcc;
     private String subject;
     private String body;
+
+    @Override
+    public String toString() {
+        return "EmailJob{" +
+                "sendTo=" + sendTo +
+                ", cc=" + cc +
+                ", bcc=" + bcc +
+                ", subject='" + subject + '\'' +
+                ", body='" + body + '\'' +
+                '}';
+    }
 }
