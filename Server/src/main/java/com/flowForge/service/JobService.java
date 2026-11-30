@@ -15,6 +15,7 @@ import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
@@ -119,8 +120,16 @@ public class JobService {
 
     public Job updateJob(Job job){
         try {
-
             return jobRepository.save(job);
+        }catch (Exception e){
+            throw new IllegalArgumentException(e.getMessage());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public EmailJob getEmailJobById(UUID id) {
+        try {
+            return jobRepository.findEmailJobById(id);
         }catch (Exception e){
             throw new IllegalArgumentException(e.getMessage());
         }

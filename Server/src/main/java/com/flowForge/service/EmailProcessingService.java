@@ -52,45 +52,45 @@ public class EmailProcessingService {
     public void consume(String uuid) throws InterruptedException {
         log.info("Received email job: {}", uuid);
 
-        EmailJob fetchedJob = (EmailJob) jobService.getJobById(UUID.fromString(uuid));
+        EmailJob fetchedJob = jobService.getEmailJobById(UUID.fromString(uuid));
 
         log.info("fetched job: {}", fetchedJob.toString());
 
-        if (!(fetchedJob instanceof EmailJob job) || job.getId() == null) {
+        if (fetchedJob.getId() == null) {
             return;
         }
 
-        if (EnumSet.of(JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.SUCCEEDED).contains(job.getStatus())) {
+        if (EnumSet.of(JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.SUCCEEDED).contains(fetchedJob.getStatus())) {
             return;
         }
 
-        job.setStartedAt(LocalDateTime.now());
-        job.setStatus(JobStatus.PROCESSING);
-        job.setAttemptCount(job.getAttemptCount()+1);
-        job = ( EmailJob ) jobService.updateJob(job);
-        log.info("Updated Job {}", job.toString());
+        fetchedJob.setStartedAt(LocalDateTime.now());
+        fetchedJob.setStatus(JobStatus.PROCESSING);
+        fetchedJob.setAttemptCount(fetchedJob.getAttemptCount()+1);
+        fetchedJob = ( EmailJob ) jobService.updateJob(fetchedJob);
+        log.info("Updated Job {}", fetchedJob.toString());
         try{
-            sendMail(job);
-            job.setCompletedAt(LocalDateTime.now());
-            job.setResult(Status.SUCCESS);
-            job.setStatus(JobStatus.SUCCEEDED);
-            job = (EmailJob) jobService.updateJob(job);
+            sendMail(fetchedJob);
+            fetchedJob.setCompletedAt(LocalDateTime.now());
+            fetchedJob.setResult(Status.SUCCESS);
+            fetchedJob.setStatus(JobStatus.SUCCEEDED);
+            fetchedJob = (EmailJob) jobService.updateJob(fetchedJob);
 
-            log.info("Email job completed successfully: {}", job.getId());
+            log.info("Email job completed successfully: {}", fetchedJob.getId());
         } catch (MessagingException e) {
-            log.error("Email delivery failed for job {}: {}", job.getId(), e.getMessage());
-            job.setResult(Status.FAILURE);
+            log.error("Email delivery failed for job {}: {}", fetchedJob.getId(), e.getMessage());
+            fetchedJob.setResult(Status.FAILURE);
 
-            if (job.getAttemptCount() >= job.getMaxCount()) {
-                log.error("Max attempt reached {}: {}", job.getId(), e.getMessage());
-                job.setStatus(JobStatus.FAILED);
-                job.setErrorMessage("Max attempts reached: " + e.getMessage());
-                jobService.updateJob(job);
+            if (fetchedJob.getAttemptCount() >= fetchedJob.getMaxCount()) {
+                log.error("Max attempt reached {}: {}", fetchedJob.getId(), e.getMessage());
+                fetchedJob.setStatus(JobStatus.FAILED);
+                fetchedJob.setErrorMessage("Max attempts reached: " + e.getMessage());
+                jobService.updateJob(fetchedJob);
             } else {
-                log.error("job sent for Retrying  {}: {}", job.getId(), e.getMessage());
-                job.setStatus(JobStatus.RETRYING);
-                job.setErrorMessage(e.getMessage());
-                jobService.updateJob(job);
+                log.error("job sent for Retrying  {}: {}", fetchedJob.getId(), e.getMessage());
+                fetchedJob.setStatus(JobStatus.RETRYING);
+                fetchedJob.setErrorMessage(e.getMessage());
+                jobService.updateJob(fetchedJob);
                 throw new RuntimeException("Triggering Kafka retry", e);
             }
         }   catch (Exception e) {
