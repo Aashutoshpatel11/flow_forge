@@ -15,7 +15,7 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     @EntityGraph(attributePaths = {"user"})
     public List<Job> findAll();
 
-    @EntityGraph(attributePaths = {"user"})
+    @EntityGraph(attributePaths = {"user", "sendTo", "cc", "bcc"})
     public Job getJobById(UUID id);
 
     @EntityGraph(attributePaths = {"user"})
