@@ -18,6 +18,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -75,7 +78,7 @@ public class EmailProcessingService {
             fetchedJob = (EmailJob) jobService.updateJob(fetchedJob);
 
             log.info("Email job completed successfully: {}", fetchedJob.getId());
-        } catch (MessagingException e) {
+        } catch (MessagingException | MailAuthenticationException | MailSendException e ) {
             log.error("Email delivery failed for job {}: {}", fetchedJob.getId(), e.getMessage());
             fetchedJob.setResult(Status.FAILURE);
 
@@ -96,7 +99,7 @@ public class EmailProcessingService {
         }
     }
 
-    public void sendMail( EmailJob currentJob ) throws MessagingException  {
+    public void sendMail( EmailJob currentJob ) throws MessagingException, MailAuthenticationException, MailSendException {
 
         log.info("Mail sending started...");
 
