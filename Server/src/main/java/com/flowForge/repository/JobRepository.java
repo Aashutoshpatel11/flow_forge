@@ -20,12 +20,7 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     @EntityGraph(attributePaths = {"user"})
     public Job getJobById(UUID id);
 
-    @EntityGraph(attributePaths = {
-            "user",
-            "sendTo",
-            "cc",
-            "bcc"
-    })
+    @EntityGraph(attributePaths = {"user"})
     public EmailJob findEmailJobById(UUID id);
 
     @EntityGraph(attributePaths = {"user"})

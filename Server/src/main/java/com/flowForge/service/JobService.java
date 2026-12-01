@@ -9,6 +9,7 @@ import com.flowForge.enums.Status;
 import com.flowForge.exception.FlowForgeException;
 import com.flowForge.repository.JobRepository;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.CachePut;
@@ -118,9 +119,13 @@ public class JobService {
         }
     }
 
+    @Transactional()
     public Job updateJob(Job job){
         try {
-            return jobRepository.save(job);
+            EmailJob updatedJob =(EmailJob) jobRepository.save(job);
+            Hibernate.initialize(updatedJob.getUser());
+            Hibernate.initialize(updatedJob.getUser().getRoles());
+            return updatedJob;
         }catch (Exception e){
             throw new IllegalArgumentException(e.getMessage());
         }
@@ -129,7 +134,12 @@ public class JobService {
     @Transactional(readOnly = true)
     public EmailJob getEmailJobById(UUID id) {
         try {
-            return jobRepository.findEmailJobById(id);
+            EmailJob job =  jobRepository.findEmailJobById(id);
+            Hibernate.initialize(job.getSendTo());
+            Hibernate.initialize(job.getCc());
+            Hibernate.initialize(job.getBcc());
+            Hibernate.initialize(job.getUser().getRoles());
+            return job;
         }catch (Exception e){
             throw new IllegalArgumentException(e.getMessage());
         }

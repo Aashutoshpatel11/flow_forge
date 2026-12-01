@@ -54,8 +54,6 @@ public class EmailProcessingService {
 
         EmailJob fetchedJob = jobService.getEmailJobById(UUID.fromString(uuid));
 
-        log.info("fetched job: {}", fetchedJob.toString());
-
         if (fetchedJob.getId() == null) {
             return;
         }

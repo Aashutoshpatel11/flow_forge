@@ -66,7 +66,7 @@ public class JobController {
 
     @GetMapping("/{uuid}")
     public ResponseEntity<Job> getJobById(@PathVariable String uuid){
-        return ResponseEntity.ok().body( jobService.getJobById(UUID.fromString(uuid)) );
+        return ResponseEntity.ok().body( jobService.getEmailJobById(UUID.fromString(uuid)) );
     }
 
     @PatchMapping("/cancel/{uuid}")
