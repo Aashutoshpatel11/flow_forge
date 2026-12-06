@@ -1,46 +1,49 @@
+
 package com.flowForge.service;
 
 import com.flowForge.entity.model.EmailJob;
-import com.flowForge.entity.model.Job;
 import com.flowForge.enums.JobStatus;
 import com.flowForge.enums.Status;
 import com.flowForge.utils.EmailRenderer;
-import com.resend.Resend;
-import com.resend.core.exception.ResendException;
-import com.resend.services.emails.model.CreateEmailOptions;
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeMessage;
-import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
-import org.springframework.mail.MailAuthenticationException;
-import org.springframework.mail.MailException;
-import org.springframework.mail.MailSendException;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
+@Slf4j
 public class EmailProcessingService {
 
-    private static final Logger log = LoggerFactory.getLogger(EmailProcessingService.class);
-    @Value("${spring.mail.username}")
-    private String fromEmail;
-    private final JavaMailSender mailSender;
     private final JobService jobService;
     private final EmailRenderer emailRenderer;
+    private final RestClient restClient;
+    private final String senderEmail;
+
+    public EmailProcessingService(
+            JobService jobService,
+            EmailRenderer emailRenderer,
+            @Value("${sender.email}") String senderEmail,
+            @Value("${brevo.mail.api.key}") String brevoApiKey
+    ) {
+        this.jobService = jobService;
+        this.emailRenderer = emailRenderer;
+        this.senderEmail = senderEmail;
+
+        this.restClient = RestClient.builder()
+                .baseUrl("https://api.brevo.com/v3")
+                .defaultHeader("api-key", brevoApiKey)
+                .defaultHeader("Content-Type", "application/json")
+                .build();
+    }
 
     @RetryableTopic(
             attempts = "3",
@@ -51,76 +54,115 @@ public class EmailProcessingService {
             ),
             dltTopicSuffix = "-dlt"
     )
-    @KafkaListener(topics = "process-email-job", groupId = "process-email-job-group")
-    public void consume(String uuid) throws InterruptedException {
+    @KafkaListener(
+            topics = "process-email-job",
+            groupId = "process-email-job-group"
+    )
+    public void consume(String uuid) {
+
         log.info("Received email job: {}", uuid);
 
-        EmailJob fetchedJob = jobService.getEmailJobById(UUID.fromString(uuid));
+        UUID jobId = UUID.fromString(uuid);
 
-        if (fetchedJob.getId() == null) {
+        EmailJob fetchedJob = jobService.getEmailJobById(jobId);
+
+        if (fetchedJob == null || fetchedJob.getId() == null) {
+            log.warn("Email job not found: {}", jobId);
             return;
         }
 
-        if (EnumSet.of(JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.SUCCEEDED).contains(fetchedJob.getStatus())) {
+        if (EnumSet.of(
+                JobStatus.FAILED,
+                JobStatus.CANCELLED,
+                JobStatus.SUCCEEDED
+        ).contains(fetchedJob.getStatus())) {
+            log.info("Skipping terminal job: {}", jobId);
             return;
         }
 
         fetchedJob.setStartedAt(LocalDateTime.now());
         fetchedJob.setStatus(JobStatus.PROCESSING);
-        fetchedJob.setAttemptCount(fetchedJob.getAttemptCount()+1);
-        fetchedJob = ( EmailJob ) jobService.updateJob(fetchedJob);
-        log.info("Updated Job {}", fetchedJob.toString());
-        try{
-            sendMail(fetchedJob);
+        fetchedJob.setAttemptCount(fetchedJob.getAttemptCount() + 1);
+
+        fetchedJob = (EmailJob) jobService.updateJob(fetchedJob);
+
+        log.info("Processing email job: {}", jobId);
+
+        try {
+
+            sendEmail(fetchedJob);
+
             fetchedJob.setCompletedAt(LocalDateTime.now());
             fetchedJob.setResult(Status.SUCCESS);
             fetchedJob.setStatus(JobStatus.SUCCEEDED);
-            fetchedJob = (EmailJob) jobService.updateJob(fetchedJob);
+            fetchedJob.setErrorMessage(null);
 
-            log.info("Email job completed successfully: {}", fetchedJob.getId());
-        } catch (MessagingException | MailAuthenticationException | MailSendException e ) {
-            log.error("Email delivery failed for job {}: {}", fetchedJob.getId(), e.getMessage());
+            jobService.updateJob(fetchedJob);
+
+            log.info("Email job completed successfully: {}", jobId);
+
+        } catch (Exception e) {
+
+            log.error(
+                    "Email delivery failed for job {}: {}",
+                    jobId,
+                    e.getMessage(),
+                    e
+            );
+
             fetchedJob.setResult(Status.FAILURE);
+            fetchedJob.setErrorMessage(e.getMessage());
 
             if (fetchedJob.getAttemptCount() >= fetchedJob.getMaxCount()) {
-                log.error("Max attempt reached {}: {}", fetchedJob.getId(), e.getMessage());
+
                 fetchedJob.setStatus(JobStatus.FAILED);
-                fetchedJob.setErrorMessage("Max attempts reached: " + e.getMessage());
+
                 jobService.updateJob(fetchedJob);
+
+                log.error("Maximum attempts reached for job: {}", jobId);
+
             } else {
-                log.error("job sent for Retrying  {}: {}", fetchedJob.getId(), e.getMessage());
+
                 fetchedJob.setStatus(JobStatus.RETRYING);
-                fetchedJob.setErrorMessage(e.getMessage());
+
                 jobService.updateJob(fetchedJob);
-                throw new RuntimeException("Triggering Kafka retry", e);
+
+                log.warn("Scheduling Kafka retry for job: {}", jobId);
+
+                throw new RuntimeException(
+                        "Triggering Kafka retry for job: " + jobId,
+                        e
+                );
             }
-        }   catch (Exception e) {
-            throw new RuntimeException(e);
         }
     }
 
-    public void sendMail( EmailJob currentJob ) throws MessagingException, MailAuthenticationException, MailSendException {
+    public void sendEmail(EmailJob currentJob) {
 
-        log.info("Mail sending started...");
+        Map<String, Object> payload = new HashMap<>();
 
-        MimeMessage message = mailSender.createMimeMessage();
-
-        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-
-        helper.setFrom(fromEmail);
-        helper.setTo(currentJob.getSendTo().toArray(new String[0]));
+        payload.put("sender", Map.of("name", "FlowForge", "email", senderEmail));
+        payload.put("to",currentJob.getSendTo().stream().map(email -> Map.of("email", email)).toList());
+        payload.put("subject", currentJob.getSubject());
+        payload.put("htmlContent", emailRenderer.renderWrapper(currentJob.getSubject(), currentJob.getBody()));
 
         if (currentJob.getCc() != null && !currentJob.getCc().isEmpty()) {
-            helper.setCc(currentJob.getCc().toArray(new String[0]));
+            payload.put("cc",currentJob.getCc().stream().map(email -> Map.of("email", email)).toList());
         }
+
         if (currentJob.getBcc() != null && !currentJob.getBcc().isEmpty()) {
-            helper.setBcc(currentJob.getBcc().toArray(new String[0]));
+            payload.put("bcc", currentJob.getBcc().stream()
+                .map(email -> Map.of("email", email))
+                .toList()
+            );
         }
 
-        helper.setSubject(currentJob.getSubject());
-        helper.setText(emailRenderer.renderWrapper(currentJob.getSubject(), currentJob.getBody()), true);
+        restClient.post()
+                .uri("/smtp/email")
+                .body(payload)
+                .retrieve()
+                .toBodilessEntity();
 
-        mailSender.send(message);
-        log.info("Mail sending End...");
+        log.info("Email sent successfully to job recipients");
     }
 }
